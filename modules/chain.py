@@ -139,17 +139,38 @@ def render():
         )
         return
 
+    # 根据日期数量动态调整节点大小和图表高度
+    total_dates = len(dates)
+    if total_dates <= 30:
+        marker_size = 14
+        chart_height = 200
+    elif total_dates <= 90:
+        marker_size = 10
+        chart_height = 200
+    elif total_dates <= 180:
+        marker_size = 7
+        chart_height = 180
+    else:
+        marker_size = 5
+        chart_height = 160
+
     # 准备绘图数据
     x_values = list(range(len(dates)))
     y_values = [0] * len(dates)
 
-    # 准备悬停文本
+    # 准备悬停文本（统一风格）
     hover_texts = []
     for d in dates:
         data = chain_data[d]
         status = "已打卡" if data["checked"] else "未打卡"
-        note_text = f"<br>备注: {data['note']}" if data["note"] else ""
-        hover_texts.append(f"日期: {d}<br>状态: {status}{note_text}")
+        status_color = "#2EAADC" if data["checked"] else "#9B9A97"
+        note_text = f"<br><b>备注:</b> {data['note']}" if data["note"] else ""
+        hover_text = (
+            f"<b>日期:</b> {d}<br>"
+            f"<b>状态:</b> <span style='color:{status_color};'>{status}</span>"
+            f"{note_text}"
+        )
+        hover_texts.append(hover_text)
 
     # 准备颜色和样式
     colors = []
@@ -185,7 +206,7 @@ def render():
         y=y_values,
         mode="markers",
         marker=dict(
-            size=10,
+            size=marker_size,
             color=fill_colors,
             line=dict(color=colors, width=2),
         ),
@@ -210,7 +231,7 @@ def render():
     # 布局设置
     fig.update_layout(
         template="plotly_white",
-        height=200,
+        height=chart_height,
         margin=dict(l=20, r=20, t=10, b=60),
         plot_bgcolor="#FFFFFF",
         paper_bgcolor="#FFFFFF",
@@ -234,6 +255,15 @@ def render():
         font=dict(
             color="#37352F",
             family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif",
+        ),
+        hoverlabel=dict(
+            bgcolor="#FFFFFF",
+            bordercolor="#E8E8E8",
+            font=dict(
+                color="#37352F",
+                family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif",
+                size=13,
+            ),
         ),
     )
 
