@@ -358,46 +358,30 @@ else:
         status_text = "进行中" if not is_completed else "已完成"
         status_class = "status-active" if not is_completed else "status-completed"
         
-        # 创建卡片
-        with st.container():
+        # 创建可点击展开的卡片
+        card_title = f"{icon} {name} | 进度: {total_check_ins}/{target_days} 天 | 连续: {streak_days} 天 | 完成度: {progress:.1f}%"
+        
+        # 使用expander实现点击卡片展开详情
+        with st.expander(card_title, expanded=False):
+            # 卡片内容
             st.markdown(f"""
-            <div class="habit-card">
-                <div style="display: flex; align-items: center; justify-content: space-between;">
-                    <div style="display: flex; align-items: center;">
-                        <span class="habit-icon">{icon}</span>
-                        <div>
-                            <h3 style="margin: 0; color: #333;">{name}</h3>
-                            <small style="color: #666;">开始于: {start_date}</small>
-                        </div>
-                    </div>
-                    <span class="status-badge {status_class}">{status_text}</span>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
+                <div>
+                    <small style="color: #666;">开始于: {start_date}</small>
                 </div>
-                <div class="progress-container">
-                    <div class="progress-bar" style="width: {progress}%;"></div>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
-                    <div>
-                        <span style="margin-right: 1.5rem;">
-                            <strong>进度:</strong> {total_check_ins}/{target_days} 天
-                        </span>
-                        <span style="margin-right: 1.5rem;">
-                            <strong>连续:</strong> {streak_days} 天
-                        </span>
-                        <span>
-                            <strong>完成度:</strong> {progress:.1f}%
-                        </span>
-                    </div>
-                </div>
+                <span class="status-badge {status_class}">{status_text}</span>
+            </div>
+            <div class="progress-container">
+                <div class="progress-bar" style="width: {progress}%;"></div>
             </div>
             """, unsafe_allow_html=True)
             
             # 操作按钮区域
-            col1, col2, col3 = st.columns([2, 2, 1])
+            col1, col2 = st.columns([3, 1])
             
             with col1:
                 # 打卡按钮
                 button_key = f"checkin_{habit_id}"
-                animation_key = f"animation_{habit_id}"
                 
                 if checked_today or is_completed:
                     # 已打卡或已完成，显示禁用状态
@@ -421,20 +405,10 @@ else:
                             st.error("打卡失败，请稍后重试")
             
             with col2:
-                # 查看详情按钮
-                detail_key = f"detail_{habit_id}"
-                if st.button(
-                    "🔍 查看详情", 
-                    key=detail_key, 
-                    use_container_width=True
-                ):
-                    st.session_state[f"show_detail_{habit_id}"] = not st.session_state.get(f"show_detail_{habit_id}", False)
-            
-            with col3:
                 # 删除按钮
                 delete_key = f"delete_{habit_id}"
                 if st.button(
-                    "🗑️", 
+                    "🗑️ 删除", 
                     key=delete_key, 
                     use_container_width=True
                 ):
@@ -445,93 +419,91 @@ else:
                         st.session_state[f"confirm_delete_{habit_id}"] = True
                         st.warning("再次点击确认删除")
             
-            # 显示详情区域
-            if st.session_state.get(f"show_detail_{habit_id}", False):
-                with st.expander("挑战详情", expanded=True):
-                    check_ins_df = db.get_check_ins(habit_id)
+            # 详情区域（直接显示在expander中）
+            check_ins_df = db.get_check_ins(habit_id)
+            
+            st.markdown("---")
+            
+            if not check_ins_df.empty:
+                check_ins_df['check_in_date'] = pd.to_datetime(check_ins_df['check_in_date'])
+                check_ins_df['day'] = check_ins_df['check_in_date'].dt.day_name()
+                check_ins_df['date_str'] = check_ins_df['check_in_date'].dt.strftime('%Y-%m-%d')
+                
+                # 可视化：打卡日历
+                st.markdown("#### 📊 打卡统计")
+                
+                # 准备图表数据
+                all_dates = pd.date_range(
+                    start=pd.to_datetime(start_date),
+                    end=date.today(),
+                    freq='D'
+                )
+                dates_df = pd.DataFrame({'date': all_dates})
+                dates_df['date_str'] = dates_df['date'].dt.strftime('%Y-%m-%d')
+                dates_df['checked'] = dates_df['date_str'].isin(check_ins_df['date_str'])
+                
+                # 打卡热力图
+                fig = px.bar(
+                    dates_df,
+                    x='date',
+                    y='checked',
+                    color='checked',
+                    color_discrete_map={True: '#1f77b4', False: '#e9ecef'},
+                    title='打卡日历',
+                    labels={'checked': '已打卡', 'date': '日期'}
+                )
+                fig.update_layout(showlegend=False)
+                st.plotly_chart(fig, use_container_width=True)
+                
+                # 连续打卡趋势
+                st.markdown("#### 🔥 连续打卡记录")
+                check_ins_list = check_ins_df['date_str'].tolist()
+                
+                if check_ins_list:
+                    # 计算连续打卡区间
+                    streaks = []
+                    current_streak_start = None
+                    current_streak_count = 0
                     
-                    if not check_ins_df.empty:
-                        check_ins_df['check_in_date'] = pd.to_datetime(check_ins_df['check_in_date'])
-                        check_ins_df['day'] = check_ins_df['check_in_date'].dt.day_name()
-                        check_ins_df['date_str'] = check_ins_df['check_in_date'].dt.strftime('%Y-%m-%d')
+                    # 按日期排序
+                    sorted_dates = sorted(dates_df['date_str'].tolist())
+                    
+                    for date_str in sorted_dates:
+                        is_checked = date_str in check_ins_list
                         
-                        # 可视化：打卡日历
-                        st.markdown("#### 📊 打卡统计")
-                        
-                        # 准备图表数据
-                        all_dates = pd.date_range(
-                            start=pd.to_datetime(start_date),
-                            end=date.today(),
-                            freq='D'
-                        )
-                        dates_df = pd.DataFrame({'date': all_dates})
-                        dates_df['date_str'] = dates_df['date'].dt.strftime('%Y-%m-%d')
-                        dates_df['checked'] = dates_df['date_str'].isin(check_ins_df['date_str'])
-                        
-                        # 打卡热力图
-                        fig = px.bar(
-                            dates_df,
-                            x='date',
-                            y='checked',
-                            color='checked',
-                            color_discrete_map={True: '#1f77b4', False: '#e9ecef'},
-                            title='打卡日历',
-                            labels={'checked': '已打卡', 'date': '日期'}
-                        )
-                        fig.update_layout(showlegend=False)
-                        st.plotly_chart(fig, use_container_width=True)
-                        
-                        # 连续打卡趋势
-                        st.markdown("#### 🔥 连续打卡记录")
-                        check_ins_list = check_ins_df['date_str'].tolist()
-                        
-                        if check_ins_list:
-                            # 计算连续打卡区间
-                            streaks = []
-                            current_streak_start = None
-                            current_streak_count = 0
-                            
-                            # 按日期排序
-                            sorted_dates = sorted(dates_df['date_str'].tolist())
-                            
-                            for date_str in sorted_dates:
-                                is_checked = date_str in check_ins_list
-                                
-                                if is_checked:
-                                    if current_streak_start is None:
-                                        current_streak_start = date_str
-                                    current_streak_count += 1
-                                else:
-                                    if current_streak_start is not None:
-                                        streaks.append({
-                                            'start': current_streak_start,
-                                            'end': sorted_dates[sorted_dates.index(date_str) - 1] if sorted_dates.index(date_str) > 0 else current_streak_start,
-                                            'days': current_streak_count
-                                        })
-                                        current_streak_start = None
-                                        current_streak_count = 0
-                            
-                            # 处理最后一个连续区间
+                        if is_checked:
+                            if current_streak_start is None:
+                                current_streak_start = date_str
+                            current_streak_count += 1
+                        else:
                             if current_streak_start is not None:
                                 streaks.append({
                                     'start': current_streak_start,
-                                    'end': sorted_dates[-1],
+                                    'end': sorted_dates[sorted_dates.index(date_str) - 1] if sorted_dates.index(date_str) > 0 else current_streak_start,
                                     'days': current_streak_count
                                 })
-                            
-                            if streaks:
-                                streaks_df = pd.DataFrame(streaks)
-                                st.dataframe(streaks_df, use_container_width=True)
-                        
-                        # 详细打卡记录
-                        st.markdown("#### 📝 打卡记录")
-                        display_df = check_ins_df[['date_str', 'day']].sort_values('date_str', ascending=False)
-                        display_df.columns = ['日期', '星期']
-                        st.dataframe(display_df, use_container_width=True)
-                    else:
-                        st.info("暂无打卡记录")
-            
-            st.markdown("---")
+                                current_streak_start = None
+                                current_streak_count = 0
+                    
+                    # 处理最后一个连续区间
+                    if current_streak_start is not None:
+                        streaks.append({
+                            'start': current_streak_start,
+                            'end': sorted_dates[-1],
+                            'days': current_streak_count
+                        })
+                    
+                    if streaks:
+                        streaks_df = pd.DataFrame(streaks)
+                        st.dataframe(streaks_df, use_container_width=True)
+                
+                # 详细打卡记录
+                st.markdown("#### 📝 打卡记录")
+                display_df = check_ins_df[['date_str', 'day']].sort_values('date_str', ascending=False)
+                display_df.columns = ['日期', '星期']
+                st.dataframe(display_df, use_container_width=True)
+            else:
+                st.info("暂无打卡记录")
 
 # 页脚
 st.markdown("""
