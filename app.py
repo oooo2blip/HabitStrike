@@ -171,6 +171,7 @@ from modules.habits import render as render_habits
 from modules.achievements import render as render_achievements
 from modules.stats import render as render_stats
 from modules.chain import render as render_chain
+from modules.pomodoro import render_pomodoro
 from modules.db import get_habits, get_all_today_checkins, count_active_habits
 
 # ── 侧边栏 ──────────────────────────────────────────────
@@ -200,6 +201,11 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
+    st.divider()
+    
+    # 番茄钟计时器
+    render_pomodoro()
+    
     st.divider()
     st.caption("v0.1")
 
