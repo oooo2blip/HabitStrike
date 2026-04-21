@@ -4,7 +4,7 @@ HabitStrike — 我的挑战页面
 """
 
 import streamlit as st
-from datetime import date
+from datetime import date, timedelta
 
 from modules.db import (
     EMOJI_OPTIONS,
@@ -145,38 +145,40 @@ def _render_habit_card(row, completed=False):
         with st.expander("补卡", expanded=True):
             today = date.today()
             start_date = date.fromisoformat(row["start_date"])
-            max_date = today
+            max_date = today - timedelta(days=1)  # 最多只能选昨天
             min_date = start_date
             
-            makeup_date = st.date_input(
-                "选择补卡日期",
-                value=today,
-                min_value=min_date,
-                max_value=max_date,
-                key=f"mkdt_{habit_id}"
-            )
-            
-            # 检查选择的日期是否是今天或未来
-            is_valid = makeup_date < today
-            is_already_checked = has_checked_date(habit_id, str(makeup_date))
-            
-            if not is_valid:
-                st.error("只能补签今天之前的日期")
-            elif is_already_checked:
-                st.warning(f"{makeup_date} 已打卡")
-            
-            col_mk1, col_mk2 = st.columns([1, 1])
-            with col_mk1:
-                if st.button("确认补签", key=f"mksub_{habit_id}", disabled=(not is_valid or is_already_checked)):
-                    if is_valid and not is_already_checked:
-                        checkin_date(habit_id, str(makeup_date))
+            # 如果开始日期大于max_date（即习惯是今天开始的），则不允许补卡
+            if start_date > max_date:
+                st.info("暂无历史日期可补签")
+            else:
+                default_date = max_date if max_date >= start_date else start_date
+                
+                makeup_date = st.date_input(
+                    "选择补卡日期",
+                    value=default_date,
+                    min_value=min_date,
+                    max_value=max_date,
+                    key=f"mkdt_{habit_id}"
+                )
+                
+                is_already_checked = has_checked_date(habit_id, str(makeup_date))
+                
+                if is_already_checked:
+                    st.warning(f"{makeup_date} 已打卡")
+                
+                col_mk1, col_mk2 = st.columns([1, 1])
+                with col_mk1:
+                    if st.button("确认补签", key=f"mksub_{habit_id}", disabled=is_already_checked):
+                        if not is_already_checked:
+                            checkin_date(habit_id, str(makeup_date), is_makeup=True)
+                            st.session_state[makeup_key] = False
+                            st.success(f"已补签 {makeup_date}")
+                            st.rerun()
+                with col_mk2:
+                    if st.button("取消", key=f"mkcan_{habit_id}"):
                         st.session_state[makeup_key] = False
-                        st.success(f"已补签 {makeup_date}")
                         st.rerun()
-            with col_mk2:
-                if st.button("取消", key=f"mkcan_{habit_id}"):
-                    st.session_state[makeup_key] = False
-                    st.rerun()
 
     # 删除按钮（小灰色文字）
     if not completed:

@@ -52,6 +52,7 @@ def init_db():
             habit_id     INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
             checkin_date TEXT    NOT NULL,
             note         TEXT    DEFAULT '',
+            is_makeup    INTEGER DEFAULT 0,
             UNIQUE(habit_id, checkin_date)
         );
 
@@ -66,6 +67,14 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_checkins_date  ON checkins(checkin_date);
         CREATE INDEX IF NOT EXISTS idx_achievements_key ON achievements(achievement_key);
     """)
+    
+    # 迁移：为已有表添加 is_makeup 字段
+    try:
+        conn.execute("ALTER TABLE checkins ADD COLUMN is_makeup INTEGER DEFAULT 0")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # 字段已存在
+    
     conn.close()
 
 
@@ -122,15 +131,15 @@ def count_active_habits() -> int:
 def checkin_today(habit_id: int, note: str = "") -> bool:
     """今日打卡，已打过返回 False"""
     today = str(date.today())
-    return checkin_date(habit_id, today, note)
+    return checkin_date(habit_id, today, note, is_makeup=False)
 
 
-def checkin_date(habit_id: int, checkin_date_str: str, note: str = "") -> bool:
+def checkin_date(habit_id: int, checkin_date_str: str, note: str = "", is_makeup: bool = False) -> bool:
     conn = get_conn()
     try:
         conn.execute(
-            "INSERT INTO checkins (habit_id, checkin_date, note) VALUES (?, ?, ?)",
-            (habit_id, checkin_date_str, note),
+            "INSERT INTO checkins (habit_id, checkin_date, note, is_makeup) VALUES (?, ?, ?, ?)",
+            (habit_id, checkin_date_str, note, 1 if is_makeup else 0),
         )
         conn.commit()
         return True
