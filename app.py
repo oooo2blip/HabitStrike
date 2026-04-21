@@ -170,6 +170,7 @@ h1, h2, h3 {
 from modules.habits import render as render_habits
 from modules.achievements import render as render_achievements
 from modules.stats import render as render_stats
+from modules.chain import render as render_chain
 from modules.db import get_habits, get_all_today_checkins, count_active_habits
 
 # ── 侧边栏 ──────────────────────────────────────────────
@@ -182,7 +183,7 @@ with st.sidebar:
 
     page = st.radio(
         "导航",
-        ["我的挑战", "成就", "统计"],
+        ["我的挑战", "成就", "统计", "链路"],
         label_visibility="collapsed",
     )
 
@@ -209,3 +210,5 @@ elif page == "成就":
     render_achievements()
 elif page == "统计":
     render_stats()
+elif page == "链路":
+    render_chain()
