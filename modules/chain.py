@@ -72,7 +72,7 @@ def _generate_chain_data(habit_start_date: str) -> dict:
     """生成链路图数据"""
     today = str(date.today())
     all_dates = _get_all_dates(habit_start_date, today)
-    return {d: {"checked": False, "note": ""} for d in all_dates}
+    return {d: {"checked": False, "note": "", "is_makeup": False} for d in all_dates}
 
 
 def render():
@@ -107,10 +107,11 @@ def render():
 
     # 填充打卡数据
     for _, row in checkins_df.iterrows():
-        checkin_date = row["checkin_date"]
-        if checkin_date in chain_data:
-            chain_data[checkin_date]["checked"] = True
-            chain_data[checkin_date]["note"] = row.get("note", "") or ""
+        checkin_date_val = row["checkin_date"]
+        if checkin_date_val in chain_data:
+            chain_data[checkin_date_val]["checked"] = True
+            chain_data[checkin_date_val]["note"] = row.get("note", "") or ""
+            chain_data[checkin_date_val]["is_makeup"] = bool(row.get("is_makeup", 0))
 
     # 计算统计数据
     total_days = len(chain_data)
@@ -162,8 +163,16 @@ def render():
     hover_texts = []
     for d in dates:
         data = chain_data[d]
-        status = "已打卡" if data["checked"] else "未打卡"
-        status_color = "#2EAADC" if data["checked"] else "#9B9A97"
+        if data["checked"]:
+            if data["is_makeup"]:
+                status = "补签打卡"
+                status_color = "#FF9800"
+            else:
+                status = "正常打卡"
+                status_color = "#2EAADC"
+        else:
+            status = "未打卡"
+            status_color = "#9B9A97"
         note_text = f"<br><b>备注:</b> {data['note']}" if data["note"] else ""
         hover_text = (
             f"<b>日期:</b> {d}<br>"
@@ -173,12 +182,17 @@ def render():
         hover_texts.append(hover_text)
 
     # 准备颜色和样式
+    # 补签打卡: 橙色 (#FF9800), 正常打卡: 蓝色 (#2EAADC), 没打卡: 灰色 (#9B9A97)
     colors = []
     fill_colors = []
     for d in dates:
         if chain_data[d]["checked"]:
-            colors.append("#2EAADC")
-            fill_colors.append("#2EAADC")
+            if chain_data[d]["is_makeup"]:
+                colors.append("#FF9800")
+                fill_colors.append("#FF9800")
+            else:
+                colors.append("#2EAADC")
+                fill_colors.append("#2EAADC")
         else:
             colors.append("#9B9A97")
             fill_colors.append("rgba(0,0,0,0)")
@@ -186,11 +200,13 @@ def render():
     # 创建图表
     fig = go.Figure()
 
-    # 绘制连接线
+    # 绘制连接线（只连接正常打卡，补签不参与连线）
     for i in range(len(dates) - 1):
         d1 = dates[i]
         d2 = dates[i + 1]
-        if chain_data[d1]["checked"] and chain_data[d2]["checked"]:
+        # 只有两个都是正常打卡才连接
+        if (chain_data[d1]["checked"] and not chain_data[d1]["is_makeup"] and 
+            chain_data[d2]["checked"] and not chain_data[d2]["is_makeup"]):
             fig.add_trace(go.Scatter(
                 x=[i, i + 1],
                 y=[0, 0],
