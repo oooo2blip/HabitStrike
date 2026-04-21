@@ -170,6 +170,16 @@ def has_checked_today(habit_id: int) -> bool:
     return (row["cnt"] > 0) if row else False
 
 
+def has_checked_date(habit_id: int, checkin_date_str: str) -> bool:
+    conn = get_conn()
+    row = conn.execute(
+        "SELECT COUNT(*) as cnt FROM checkins WHERE habit_id=? AND checkin_date=?",
+        (habit_id, checkin_date_str),
+    ).fetchone()
+    conn.close()
+    return (row["cnt"] > 0) if row else False
+
+
 def get_streak(habit_id: int) -> int:
     """从今天往前算连续打卡天数"""
     conn = get_conn()

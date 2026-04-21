@@ -12,9 +12,11 @@ from modules.db import (
     get_habits,
     delete_habit,
     checkin_today,
+    checkin_date,
     get_checkin_count,
     get_streak,
     has_checked_today,
+    has_checked_date,
     check_achievements,
 )
 
@@ -79,11 +81,16 @@ def _render_habit_card(row, completed=False):
     checked = has_checked_today(habit_id) if not completed else True
     pct = min(count / target, 1.0) if target > 0 else 0
 
+    # 补卡状态
+    makeup_key = f"makeup_{habit_id}"
+    if makeup_key not in st.session_state:
+        st.session_state[makeup_key] = False
+
     # ── 卡片容器 ─────────────────────────────────────
     card = st.container()
 
     with card:
-        col1, col2, col3 = st.columns([4, 3, 1])
+        col1, col2, col3 = st.columns([4, 2, 2])
 
         with col1:
             # 习惯名 + emoji
@@ -109,7 +116,11 @@ def _render_habit_card(row, completed=False):
             st.caption("  ·  ".join(meta_parts))
 
         with col2:
-            pass  # 留白，让打卡按钮靠右
+            if not completed:
+                if not st.session_state[makeup_key]:
+                    if st.button("补卡", key=f"mkb_{habit_id}"):
+                        st.session_state[makeup_key] = True
+                        st.rerun()
 
         with col3:
             if not completed:
@@ -128,6 +139,44 @@ def _render_habit_card(row, completed=False):
                                 a = ACHIEVEMENT_DEFS.get(key, {})
                                 st.toast(f'🏆 解锁成就：{a.get("emoji","")} {a.get("name","")}')
                         st.rerun()
+
+    # 补卡面板
+    if not completed and st.session_state[makeup_key]:
+        with st.expander("补卡", expanded=True):
+            today = date.today()
+            start_date = date.fromisoformat(row["start_date"])
+            max_date = today
+            min_date = start_date
+            
+            makeup_date = st.date_input(
+                "选择补卡日期",
+                value=today,
+                min_value=min_date,
+                max_value=max_date,
+                key=f"mkdt_{habit_id}"
+            )
+            
+            # 检查选择的日期是否是今天或未来
+            is_valid = makeup_date < today
+            is_already_checked = has_checked_date(habit_id, str(makeup_date))
+            
+            if not is_valid:
+                st.error("只能补签今天之前的日期")
+            elif is_already_checked:
+                st.warning(f"{makeup_date} 已打卡")
+            
+            col_mk1, col_mk2 = st.columns([1, 1])
+            with col_mk1:
+                if st.button("确认补签", key=f"mksub_{habit_id}", disabled=(not is_valid or is_already_checked)):
+                    if is_valid and not is_already_checked:
+                        checkin_date(habit_id, str(makeup_date))
+                        st.session_state[makeup_key] = False
+                        st.success(f"已补签 {makeup_date}")
+                        st.rerun()
+            with col_mk2:
+                if st.button("取消", key=f"mkcan_{habit_id}"):
+                    st.session_state[makeup_key] = False
+                    st.rerun()
 
     # 删除按钮（小灰色文字）
     if not completed:
